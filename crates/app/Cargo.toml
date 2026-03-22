@@ -42,3 +42,4 @@ web = ["dioxus/web"]
 
 [dev-dependencies]
 tower = "0.5"
+

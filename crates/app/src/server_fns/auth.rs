@@ -105,6 +105,19 @@ pub async fn verify_token_and_get_user_with_auth(
     Ok(user)
 }
 
+/// Verify that the authenticated user is a non-blocked NodeOperator.
+#[cfg(feature = "server")]
+pub async fn require_operator(
+    token: &str,
+    repo: &(impl openwok_core::repo::Repository + Send + Sync),
+) -> Result<User, ServerFnError> {
+    let user = verify_token_and_get_user(token, repo).await?;
+    if user.role != openwok_core::types::UserRole::NodeOperator {
+        return Err(ServerFnError::new("Operator access required"));
+    }
+    Ok(user)
+}
+
 #[server]
 pub async fn get_me(token: String) -> ServerFnResult<User> {
     use std::sync::Arc;
@@ -328,6 +341,7 @@ mod tests {
     static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
+    #[cfg(feature = "server")]
     fn maps_supabase_invalid_credentials_to_friendly_error() {
         let error = superduperai_auth::AuthError::Supabase {
             status: 400,

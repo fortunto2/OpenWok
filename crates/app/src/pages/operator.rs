@@ -1,5 +1,6 @@
 #![allow(non_snake_case)]
 
+use crate::state::UserState;
 use dioxus::prelude::*;
 use openwok_core::order::OrderStatus;
 use openwok_core::repo::AdminMetrics;
@@ -10,17 +11,38 @@ pub fn OperatorConsole() -> Element {
     let mut refresh = use_signal(|| 0u32);
     let mut active_tab = use_signal(|| "overview".to_string());
 
+    let user_state = use_context::<Signal<UserState>>();
+    let token = user_state.read().jwt.clone();
+
     let restaurants = use_resource(move || {
         let _ = refresh();
         async move { crate::server_fns::restaurants::get_restaurants().await }
     });
+
+    let couriers_token = token.clone();
     let couriers = use_resource(move || {
         let _ = refresh();
-        async move { crate::server_fns::admin::list_couriers().await }
+        let token = couriers_token.clone();
+        async move {
+            if let Some(t) = token {
+                crate::server_fns::admin::list_couriers(t).await
+            } else {
+                Err(ServerFnError::new("Unauthorized"))
+            }
+        }
     });
+
+    let orders_token = token.clone();
     let orders = use_resource(move || {
         let _ = refresh();
-        async move { crate::server_fns::admin::list_orders().await }
+        let token = orders_token.clone();
+        async move {
+            if let Some(t) = token {
+                crate::server_fns::admin::list_orders(t).await
+            } else {
+                Err(ServerFnError::new("Unauthorized"))
+            }
+        }
     });
 
     let restaurant_list = read_or_default(restaurants.read_unchecked().as_ref().cloned());
@@ -68,11 +90,11 @@ pub fn OperatorConsole() -> Element {
             }
 
             if *active_tab.read() == "users" {
-                UsersPanel { refresh: refresh }
+                UsersPanel { refresh: refresh, token: token.clone() }
             }
 
             if *active_tab.read() == "disputes" {
-                DisputesPanel { refresh: refresh }
+                DisputesPanel { refresh: refresh, token: token.clone() }
             }
 
             if *active_tab.read() == "overview" {
@@ -105,6 +127,7 @@ pub fn OperatorConsole() -> Element {
                             rsx! {
                                 OrderRow {
                                     key: "{order_id}",
+                                    token: token.clone(),
                                     order_id: order_id,
                                     status: status,
                                     address: address,
@@ -160,10 +183,18 @@ fn MetricsPanel() -> Element {
 }
 
 #[component]
-fn UsersPanel(refresh: Signal<u32>) -> Element {
+fn UsersPanel(refresh: Signal<u32>, token: Option<String>) -> Element {
+    let users_token = token.clone();
     let users = use_resource(move || {
         let _ = refresh();
-        async move { crate::server_fns::admin::list_users().await }
+        let token = users_token.clone();
+        async move {
+            if let Some(t) = token {
+                crate::server_fns::admin::list_users(t).await
+            } else {
+                Err(ServerFnError::new("Unauthorized"))
+            }
+        }
     });
 
     match &*users.read_unchecked() {
@@ -184,6 +215,7 @@ fn UsersPanel(refresh: Signal<u32>) -> Element {
                         for user in list {
                             UserRow {
                                 key: "{user.id}",
+                                token: token.clone(),
                                 user: user.clone(),
                                 refresh: refresh,
                             }
@@ -202,12 +234,14 @@ fn UsersPanel(refresh: Signal<u32>) -> Element {
 }
 
 #[component]
-fn UserRow(user: User, refresh: Signal<u32>) -> Element {
+fn UserRow(token: Option<String>, user: User, refresh: Signal<u32>) -> Element {
     let blocked = user.blocked;
     let user_id = user.id.to_string();
     let email = user.email.clone();
     let display_name = user.name.clone().unwrap_or_else(|| "-".to_string());
     let role = user.role.to_string();
+
+    let btn_token = token.clone();
 
     rsx! {
         tr { class: "border-t border-gray-100",
@@ -229,8 +263,11 @@ fn UserRow(user: User, refresh: Signal<u32>) -> Element {
                     onclick: move |_| {
                         let user_id = user_id.clone();
                         let mut refresh = refresh;
+                        let token = btn_token.clone();
                         spawn(async move {
-                            let _ = crate::server_fns::admin::set_user_blocked(user_id, !blocked).await;
+                            if let Some(t) = token {
+                                let _ = crate::server_fns::admin::set_user_blocked(t, user_id, !blocked).await;
+                            }
                             refresh += 1;
                         });
                     },
@@ -242,10 +279,18 @@ fn UserRow(user: User, refresh: Signal<u32>) -> Element {
 }
 
 #[component]
-fn DisputesPanel(refresh: Signal<u32>) -> Element {
+fn DisputesPanel(refresh: Signal<u32>, token: Option<String>) -> Element {
+    let disputes_token = token.clone();
     let disputes = use_resource(move || {
         let _ = refresh();
-        async move { crate::server_fns::admin::list_disputes().await }
+        let token = disputes_token.clone();
+        async move {
+            if let Some(t) = token {
+                crate::server_fns::admin::list_disputes(t).await
+            } else {
+                Err(ServerFnError::new("Unauthorized"))
+            }
+        }
     });
 
     match &*disputes.read_unchecked() {
@@ -258,6 +303,7 @@ fn DisputesPanel(refresh: Signal<u32>) -> Element {
                 for dispute in list {
                     DisputeCard {
                         key: "{dispute.id}",
+                        token: token.clone(),
                         dispute: dispute.clone(),
                         refresh: refresh,
                     }
@@ -274,11 +320,14 @@ fn DisputesPanel(refresh: Signal<u32>) -> Element {
 }
 
 #[component]
-fn DisputeCard(dispute: Dispute, refresh: Signal<u32>) -> Element {
+fn DisputeCard(token: Option<String>, dispute: Dispute, refresh: Signal<u32>) -> Element {
     let dispute_id = dispute.id.to_string();
     let is_open = matches!(dispute.status, openwok_core::types::DisputeStatus::Open);
     let resolve_dispute_id = dispute_id.clone();
     let dismiss_dispute_id = dispute_id.clone();
+
+    let resolve_token = token.clone();
+    let dismiss_token = token.clone();
 
     rsx! {
         div { class: "bg-white border border-gray-200 rounded-lg p-4 mb-3",
@@ -297,13 +346,17 @@ fn DisputeCard(dispute: Dispute, refresh: Signal<u32>) -> Element {
                         onclick: move |_| {
                             let dispute_id = resolve_dispute_id.clone();
                             let mut refresh = refresh;
+                            let token = resolve_token.clone();
                             spawn(async move {
-                                let _ = crate::server_fns::admin::resolve_dispute(
-                                    dispute_id,
-                                    "Resolved".to_string(),
-                                    Some("resolved by operator".to_string()),
-                                )
-                                .await;
+                                if let Some(t) = token {
+                                    let _ = crate::server_fns::admin::resolve_dispute(
+                                        t,
+                                        dispute_id,
+                                        "Resolved".to_string(),
+                                        Some("resolved by operator".to_string()),
+                                    )
+                                    .await;
+                                }
                                 refresh += 1;
                             });
                         },
@@ -314,13 +367,17 @@ fn DisputeCard(dispute: Dispute, refresh: Signal<u32>) -> Element {
                         onclick: move |_| {
                             let dispute_id = dismiss_dispute_id.clone();
                             let mut refresh = refresh;
+                            let token = dismiss_token.clone();
                             spawn(async move {
-                                let _ = crate::server_fns::admin::resolve_dispute(
-                                    dispute_id,
-                                    "Dismissed".to_string(),
-                                    None,
-                                )
-                                .await;
+                                if let Some(t) = token {
+                                    let _ = crate::server_fns::admin::resolve_dispute(
+                                        t,
+                                        dispute_id,
+                                        "Dismissed".to_string(),
+                                        None,
+                                    )
+                                    .await;
+                                }
                                 refresh += 1;
                             });
                         },
@@ -334,6 +391,7 @@ fn DisputeCard(dispute: Dispute, refresh: Signal<u32>) -> Element {
 
 #[component]
 fn OrderRow(
+    token: Option<String>,
     order_id: String,
     status: OrderStatus,
     address: String,
@@ -350,6 +408,9 @@ fn OrderRow(
     let assign_order_id = order_id.clone();
     let transition_order_id = order_id.clone();
 
+    let assign_token = token.clone();
+    let transition_token = token.clone();
+
     rsx! {
         div { class: "order-row",
             div { class: "order-row-info",
@@ -364,8 +425,11 @@ fn OrderRow(
                         onclick: move |_| {
                             let order_id = assign_order_id.clone();
                             let handler = on_action;
+                            let token = assign_token.clone();
                             spawn(async move {
-                                let _ = crate::server_fns::admin::assign_courier(order_id).await;
+                                if let Some(t) = token {
+                                    let _ = crate::server_fns::admin::assign_courier(t, order_id).await;
+                                }
                                 handler.call(());
                             });
                         },
@@ -379,8 +443,11 @@ fn OrderRow(
                             let order_id = transition_order_id.clone();
                             let handler = on_action;
                             let next_status = next_status.to_string();
+                            let token = transition_token.clone();
                             spawn(async move {
-                                let _ = crate::server_fns::admin::transition_order_status(order_id, next_status).await;
+                                if let Some(t) = token {
+                                    let _ = crate::server_fns::admin::transition_order_status(t, order_id, next_status).await;
+                                }
                                 handler.call(());
                             });
                         },

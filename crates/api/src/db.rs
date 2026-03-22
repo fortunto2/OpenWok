@@ -167,6 +167,41 @@ fn migrate(conn: &Connection) {
         CREATE INDEX IF NOT EXISTS idx_disputes_status ON disputes(status);",
     )
     .expect("failed to create disputes table");
+
+    // Add new fields to restaurants (migration 0012)
+    let has_hours: bool = conn
+        .prepare("SELECT hours FROM restaurants LIMIT 0")
+        .is_ok();
+    if !has_hours {
+        conn.execute_batch(
+            "ALTER TABLE restaurants ADD COLUMN hours TEXT;
+             ALTER TABLE restaurants ADD COLUMN support_contact TEXT;
+             ALTER TABLE restaurants ADD COLUMN payout_basis TEXT;",
+        )
+        .expect("failed to add pilot ops fields to restaurants");
+    }
+
+    let has_available: bool = conn
+        .prepare("SELECT available FROM menu_items LIMIT 0")
+        .is_ok();
+    if !has_available {
+        conn.execute_batch(
+            "ALTER TABLE menu_items ADD COLUMN available INTEGER NOT NULL DEFAULT 1;",
+        )
+        .expect("failed to add available to menu items");
+    }
+
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS order_events (
+            id TEXT PRIMARY KEY,
+            order_id TEXT NOT NULL REFERENCES orders(id),
+            status TEXT NOT NULL,
+            actor_id TEXT REFERENCES users(id),
+            note TEXT,
+            created_at TEXT NOT NULL
+        );",
+    )
+    .expect("failed to create order_events table");
 }
 
 pub fn seed_la_data(conn: &Connection) {
@@ -453,12 +488,12 @@ mod tests {
         // Tables should exist (6 original + users + payments + disputes = 9)
         let count: i64 = conn
             .query_row(
-                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('zones','restaurants','menu_items','couriers','orders','order_items','users','payments','disputes')",
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('zones','restaurants','menu_items','couriers','orders','order_items','users','payments','disputes','order_events')",
                 [],
                 |r| r.get(0),
             )
             .unwrap();
-        assert_eq!(count, 9);
+        assert_eq!(count, 10);
     }
 
     #[test]

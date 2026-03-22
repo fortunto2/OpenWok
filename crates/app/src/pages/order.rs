@@ -31,10 +31,17 @@ pub fn OrderSuccess(id: String) -> Element {
 #[component]
 pub fn OrderTracking(id: String) -> Element {
     let mut refresh = use_signal(|| 0u32);
+    let id1 = id.clone();
     let order = use_resource(move || {
         let _ = refresh();
-        let id = id.clone();
+        let id = id1.clone();
         async move { crate::server_fns::orders::get_order(id).await }
+    });
+    let id2 = id.clone();
+    let events = use_resource(move || {
+        let _ = refresh();
+        let id = id2.clone();
+        async move { crate::server_fns::orders::get_order_events(id).await }
     });
 
     match &*order.read_unchecked() {
@@ -78,6 +85,29 @@ pub fn OrderTracking(id: String) -> Element {
                             class: "refresh-btn",
                             onclick: move |_| refresh += 1,
                             "Refresh Status"
+                        }
+                    }
+
+
+
+                    if let Some(Ok(events_list)) = &*events.read_unchecked() {
+                        div { class: "order-events",
+                            h3 { "Audit Timeline" }
+                            for event in events_list {
+                                div { class: "event-row",
+                                    {
+                                        let time_str = event.created_at.format("%H:%M:%S").to_string();
+                                        let status_str = format!("{:?}", event.status);
+                                        rsx! {
+                                            span { class: "event-time", "{time_str}" }
+                                            span { class: "event-status badge", "{status_str}" }
+                                        }
+                                    }
+                                    if let Some(note) = &event.note {
+                                        span { class: "event-note", "{note}" }
+                                    }
+                                }
+                            }
                         }
                     }
 

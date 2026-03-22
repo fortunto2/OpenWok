@@ -53,9 +53,10 @@ async fn main() {
     let address = dioxus::cli_config::fullstack_address_or_localhost();
     let db_path = std::env::var("DATABASE_PATH").unwrap_or_else(|_| "data/openwok.db".into());
     let repo = build_repo(&db_path);
-    let jwt_config = openwok_api::jwt_config_from_env()
-        .await
-        .expect("SUPABASE_URL must be set in production");
+    let jwt_config = Arc::new(superduperai_auth::AuthClient::new(
+        superduperai_auth::AuthConfig::server_only("openwok", "test-secret")
+            .with_jwt_issuer("test-issuer"),
+    ));
     let router = build_router(repo, jwt_config, true);
 
     let router = router.into_make_service();

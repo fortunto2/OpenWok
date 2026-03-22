@@ -245,6 +245,14 @@ mod tests {
         async fn get_metrics(&self) -> Result<AdminMetrics, RepoError> {
             Err(RepoError::NotFound)
         }
+
+        async fn list_order_events(
+            &self,
+            _id: OrderId,
+        ) -> Result<Vec<crate::types::OrderEvent>, RepoError> {
+            Ok(vec![])
+        }
+
         async fn list_users(&self) -> Result<Vec<User>, RepoError> {
             unimplemented!()
         }

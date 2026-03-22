@@ -121,12 +121,16 @@ pub async fn create<R: Repository>(
             .map(|m| CreateMenuItemRequest {
                 name: m.name,
                 price: m.price,
+                available: true,
             })
             .collect(),
         owner_id: Some(user.id),
         description: body.description,
         address: body.address,
         phone: body.phone,
+        hours: None,
+        support_contact: None,
+        payout_basis: None,
     };
 
     let restaurant = repo
@@ -155,6 +159,9 @@ pub async fn update<R: Repository>(
     verify_ownership(&*repo, &auth, id).await?;
 
     let req = UpdateRestaurantRequest {
+        hours: None,
+        support_contact: None,
+        payout_basis: None,
         name: body.name,
         description: body.description,
         address: body.address,
@@ -194,6 +201,7 @@ pub async fn add_menu_item<R: Repository>(
     verify_ownership(&*repo, &auth, id).await?;
 
     let req = CreateMenuItemRequest {
+        available: true,
         name: body.name,
         price: body.price,
     };
@@ -223,6 +231,7 @@ pub async fn update_menu_item<R: Repository>(
     let req = UpdateMenuItemRequest {
         name: body.name,
         price: body.price,
+        available: None,
     };
 
     let item = repo

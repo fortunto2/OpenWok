@@ -39,9 +39,12 @@ fn row_to_restaurant(
     description: Option<String>,
     address: Option<String>,
     phone: Option<String>,
+    hours: Option<String>,
+    support_contact: Option<String>,
+    payout_basis: Option<String>,
 ) -> Restaurant {
     let mut stmt = conn
-        .prepare("SELECT id, name, price FROM menu_items WHERE restaurant_id = ?1")
+        .prepare("SELECT id, name, price, available FROM menu_items WHERE restaurant_id = ?1")
         .unwrap();
     let menu: Vec<MenuItem> = stmt
         .query_map(params![id], |row| {
@@ -53,6 +56,7 @@ fn row_to_restaurant(
                 name: mname,
                 price: Money::from(mprice.as_str()),
                 restaurant_id: RestaurantId::from_uuid(uuid::Uuid::parse_str(id).unwrap()),
+                available: row.get(3)?,
             })
         })
         .unwrap()
@@ -69,6 +73,9 @@ fn row_to_restaurant(
         description,
         address,
         phone,
+        hours,
+        support_contact,
+        payout_basis,
     }
 }
 
@@ -208,7 +215,7 @@ impl Repository for SqliteRepo {
     async fn list_restaurants(&self) -> Result<Vec<Restaurant>, RepoError> {
         let conn = self.conn.lock().await;
         let mut stmt = conn
-            .prepare("SELECT id, name, zone_id, active, owner_id, description, address, phone FROM restaurants WHERE active = 1")
+            .prepare("SELECT id, name, zone_id, active, owner_id, description, address, phone, hours, support_contact, payout_basis FROM restaurants WHERE active = 1")
             .map_err(|e| RepoError::Internal(e.to_string()))?;
         let restaurants: Vec<Restaurant> = stmt
             .query_map([], |row| {
@@ -221,12 +228,27 @@ impl Repository for SqliteRepo {
                     row.get::<_, Option<String>>(5)?,
                     row.get::<_, Option<String>>(6)?,
                     row.get::<_, Option<String>>(7)?,
+                    row.get::<_, Option<String>>(8)?,
+                    row.get::<_, Option<String>>(9)?,
+                    row.get::<_, Option<String>>(10)?,
                 ))
             })
             .map_err(|e| RepoError::Internal(e.to_string()))?
             .filter_map(|r| r.ok())
             .map(
-                |(id, name, zone_id, active, owner_id, description, address, phone)| {
+                |(
+                    id,
+                    name,
+                    zone_id,
+                    active,
+                    owner_id,
+                    description,
+                    address,
+                    phone,
+                    hours,
+                    support_contact,
+                    payout_basis,
+                )| {
                     row_to_restaurant(
                         &conn,
                         &id,
@@ -237,6 +259,9 @@ impl Repository for SqliteRepo {
                         description,
                         address,
                         phone,
+                        hours,
+                        support_contact,
+                        payout_basis,
                     )
                 },
             )
@@ -248,7 +273,7 @@ impl Repository for SqliteRepo {
         let conn = self.conn.lock().await;
         let id_str = id.to_string();
         let result = conn.query_row(
-            "SELECT id, name, zone_id, active, owner_id, description, address, phone FROM restaurants WHERE id = ?1",
+            "SELECT id, name, zone_id, active, owner_id, description, address, phone, hours, support_contact, payout_basis FROM restaurants WHERE id = ?1",
             params![id_str],
             |row| {
                 Ok((
@@ -260,24 +285,40 @@ impl Repository for SqliteRepo {
                     row.get::<_, Option<String>>(5)?,
                     row.get::<_, Option<String>>(6)?,
                     row.get::<_, Option<String>>(7)?,
+                    row.get::<_, Option<String>>(8)?,
+                    row.get::<_, Option<String>>(9)?,
+                    row.get::<_, Option<String>>(10)?,
                 ))
             },
         );
 
         match result {
-            Ok((id, name, zone_id, active, owner_id, description, address, phone)) => {
-                Ok(row_to_restaurant(
-                    &conn,
-                    &id,
-                    name,
-                    &zone_id,
-                    active,
-                    owner_id,
-                    description,
-                    address,
-                    phone,
-                ))
-            }
+            Ok((
+                id,
+                name,
+                zone_id,
+                active,
+                owner_id,
+                description,
+                address,
+                phone,
+                hours,
+                support_contact,
+                payout_basis,
+            )) => Ok(row_to_restaurant(
+                &conn,
+                &id,
+                name,
+                &zone_id,
+                active,
+                owner_id,
+                description,
+                address,
+                phone,
+                hours,
+                support_contact,
+                payout_basis,
+            )),
             Err(_) => Err(RepoError::NotFound),
         }
     }
@@ -300,8 +341,8 @@ impl Repository for SqliteRepo {
         .map_err(|e| RepoError::Internal(e.to_string()))?;
 
         conn.execute(
-            "INSERT INTO restaurants (id, name, zone_id, active, owner_id, description, address, phone, created_at, updated_at) VALUES (?1, ?2, ?3, 1, ?4, ?5, ?6, ?7, ?8, ?9)",
-            params![id_str, req.name, zone_str, owner_id_str, req.description, req.address, req.phone, now, now],
+            "INSERT INTO restaurants (id, name, zone_id, active, owner_id, description, address, phone, hours, support_contact, payout_basis, created_at, updated_at) VALUES (?1, ?2, ?3, 1, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            params![id_str, req.name, zone_str, owner_id_str, req.description, req.address, req.phone, req.hours, req.support_contact, req.payout_basis, now, now],
         )
         .map_err(|e| RepoError::Internal(e.to_string()))?;
 
@@ -313,8 +354,8 @@ impl Repository for SqliteRepo {
                 let mid_str = mid.to_string();
                 let price_str = m.price.amount().to_string();
                 conn.execute(
-                    "INSERT INTO menu_items (id, restaurant_id, name, price) VALUES (?1, ?2, ?3, ?4)",
-                    params![mid_str, id_str, m.name, price_str],
+                    "INSERT INTO menu_items (id, restaurant_id, name, price, available) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![mid_str, id_str, m.name, price_str, if m.available { 1 } else { 0 }],
                 )
                 .unwrap();
                 MenuItem {
@@ -322,6 +363,7 @@ impl Repository for SqliteRepo {
                     name: m.name,
                     price: m.price,
                     restaurant_id: id,
+                    available: m.available,
                 }
             })
             .collect();
@@ -336,6 +378,9 @@ impl Repository for SqliteRepo {
             description: req.description,
             address: req.address,
             phone: req.phone,
+            hours: req.hours,
+            support_contact: req.support_contact,
+            payout_basis: req.payout_basis,
         })
     }
 
@@ -443,6 +488,13 @@ impl Repository for SqliteRepo {
             .map_err(|e| RepoError::Internal(e.to_string()))?;
         }
 
+        let event_id = openwok_core::types::OrderEventId::new().to_string();
+        conn.execute(
+            "INSERT INTO order_events (id, order_id, status, actor_id, note, created_at) VALUES (?1, ?2, ?3, NULL, NULL, ?4)",
+            params![event_id, id_str, format!("{:?}", order.status), order.created_at.to_rfc3339()],
+        )
+        .map_err(|e| RepoError::Internal(e.to_string()))?;
+
         Ok(order)
     }
 
@@ -464,6 +516,13 @@ impl Repository for SqliteRepo {
         conn.execute(
             "UPDATE orders SET status = ?1, updated_at = ?2 WHERE id = ?3",
             params![format!("{:?}", order.status), updated, id_str],
+        )
+        .map_err(|e| RepoError::Internal(e.to_string()))?;
+
+        let event_id = openwok_core::types::OrderEventId::new().to_string();
+        conn.execute(
+            "INSERT INTO order_events (id, order_id, status, actor_id, note, created_at) VALUES (?1, ?2, ?3, NULL, NULL, ?4)",
+            params![event_id, id_str, format!("{:?}", order.status), updated],
         )
         .map_err(|e| RepoError::Internal(e.to_string()))?;
 
@@ -824,6 +883,18 @@ impl Repository for SqliteRepo {
                 sets.push("phone = ?".to_string());
                 values.push(phone.clone());
             }
+            if let Some(ref hours) = req.hours {
+                sets.push("hours = ?".to_string());
+                values.push(hours.clone());
+            }
+            if let Some(ref support_contact) = req.support_contact {
+                sets.push("support_contact = ?".to_string());
+                values.push(support_contact.clone());
+            }
+            if let Some(ref payout_basis) = req.payout_basis {
+                sets.push("payout_basis = ?".to_string());
+                values.push(payout_basis.clone());
+            }
 
             values.push(id_str);
             let sql = format!("UPDATE restaurants SET {} WHERE id = ?", sets.join(", "));
@@ -873,7 +944,7 @@ impl Repository for SqliteRepo {
         let conn = self.conn.lock().await;
         let user_id_str = user_id.to_string();
         let mut stmt = conn
-            .prepare("SELECT id, name, zone_id, active, owner_id, description, address, phone FROM restaurants WHERE owner_id = ?1")
+            .prepare("SELECT id, name, zone_id, active, owner_id, description, address, phone, hours, support_contact, payout_basis FROM restaurants WHERE owner_id = ?1")
             .map_err(|e| RepoError::Internal(e.to_string()))?;
         let restaurants: Vec<Restaurant> = stmt
             .query_map(params![user_id_str], |row| {
@@ -886,15 +957,43 @@ impl Repository for SqliteRepo {
                     row.get::<_, Option<String>>(5)?,
                     row.get::<_, Option<String>>(6)?,
                     row.get::<_, Option<String>>(7)?,
+                    row.get::<_, Option<String>>(8)?,
+                    row.get::<_, Option<String>>(9)?,
+                    row.get::<_, Option<String>>(10)?,
                 ))
             })
             .map_err(|e| RepoError::Internal(e.to_string()))?
             .filter_map(|r| r.ok())
-            .map(|(id, name, zone_id, active, owner_id, desc, addr, phone)| {
-                row_to_restaurant(
-                    &conn, &id, name, &zone_id, active, owner_id, desc, addr, phone,
-                )
-            })
+            .map(
+                |(
+                    id,
+                    name,
+                    zone_id,
+                    active,
+                    owner_id,
+                    desc,
+                    addr,
+                    phone,
+                    hours,
+                    support_contact,
+                    payout_basis,
+                )| {
+                    row_to_restaurant(
+                        &conn,
+                        &id,
+                        name,
+                        &zone_id,
+                        active,
+                        owner_id,
+                        desc,
+                        addr,
+                        phone,
+                        hours,
+                        support_contact,
+                        payout_basis,
+                    )
+                },
+            )
             .collect();
         Ok(restaurants)
     }
@@ -924,8 +1023,8 @@ impl Repository for SqliteRepo {
         let price_str = req.price.amount().to_string();
 
         conn.execute(
-            "INSERT INTO menu_items (id, restaurant_id, name, price) VALUES (?1, ?2, ?3, ?4)",
-            params![mid_str, rid_str, req.name, price_str],
+            "INSERT INTO menu_items (id, restaurant_id, name, price, available) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![mid_str, rid_str, req.name, price_str, 1],
         )
         .map_err(|e| RepoError::Internal(e.to_string()))?;
 
@@ -934,6 +1033,7 @@ impl Repository for SqliteRepo {
             name: req.name,
             price: req.price,
             restaurant_id,
+            available: true,
         })
     }
 
@@ -941,7 +1041,7 @@ impl Repository for SqliteRepo {
         let conn = self.conn.lock().await;
         let id_str = id.to_string();
         conn.query_row(
-            "SELECT id, name, price, restaurant_id FROM menu_items WHERE id = ?1",
+            "SELECT id, name, price, restaurant_id, available FROM menu_items WHERE id = ?1",
             params![id_str],
             |row| {
                 let price_str: String = row.get(2)?;
@@ -951,6 +1051,7 @@ impl Repository for SqliteRepo {
                     name: row.get(1)?,
                     price: Money::from(price_str.as_str()),
                     restaurant_id: RestaurantId::from_uuid(rid.parse().unwrap_or_default()),
+                    available: row.get(4)?,
                 })
             },
         )
@@ -976,6 +1077,14 @@ impl Repository for SqliteRepo {
             sets.push("price = ?".to_string());
             values.push(price.amount().to_string());
         }
+        if let Some(available) = req.available {
+            sets.push("available = ?".to_string());
+            values.push(if available {
+                "1".to_string()
+            } else {
+                "0".to_string()
+            });
+        }
 
         if !sets.is_empty() {
             values.push(id_str.clone());
@@ -993,7 +1102,7 @@ impl Repository for SqliteRepo {
         }
 
         conn.query_row(
-            "SELECT id, restaurant_id, name, price FROM menu_items WHERE id = ?1",
+            "SELECT id, restaurant_id, name, price, available FROM menu_items WHERE id = ?1",
             params![id_str],
             |row| {
                 Ok(MenuItem {
@@ -1005,6 +1114,7 @@ impl Repository for SqliteRepo {
                     ),
                     name: row.get(2)?,
                     price: Money::from(row.get::<_, String>(3)?.as_str()),
+                    available: row.get(4)?,
                 })
             },
         )
@@ -1231,6 +1341,15 @@ impl Repository for SqliteRepo {
                 total_processing_fees: "0.00".into(),
             });
 
+        let cancel_count = orders_by_status.get("Cancelled").copied().unwrap_or(0);
+        let refund_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM payments WHERE status = 'Refunded'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+
         let courier_utilization = conn
             .query_row(
                 "SELECT
@@ -1273,6 +1392,8 @@ impl Repository for SqliteRepo {
             orders_by_status,
             on_time_delivery_rate,
             avg_eta_error_minutes,
+            cancel_count,
+            refund_count,
             revenue_breakdown,
             courier_utilization,
             orders_by_zone,
@@ -1280,6 +1401,55 @@ impl Repository for SqliteRepo {
     }
 
     // ── Admin: users + disputes ──────────────────────────────────────
+
+    async fn list_order_events(
+        &self,
+        id: OrderId,
+    ) -> Result<Vec<openwok_core::types::OrderEvent>, RepoError> {
+        let conn = self.conn.lock().await;
+        let order_id_str = id.to_string();
+        let mut stmt = conn
+            .prepare("SELECT id, order_id, status, actor_id, note, created_at FROM order_events WHERE order_id = ?1 ORDER BY created_at ASC")
+            .map_err(|e| RepoError::Internal(e.to_string()))?;
+
+        let events_iter = stmt
+            .query_map(params![order_id_str], |row| {
+                let id_str: String = row.get(0)?;
+                let oid_str: String = row.get(1)?;
+                let status_str: String = row.get(2)?;
+                let actor_id_str: Option<String> = row.get(3)?;
+                let note: Option<String> = row.get(4)?;
+                let created_at_str: String = row.get(5)?;
+
+                Ok(openwok_core::types::OrderEvent {
+                    id: openwok_core::types::OrderEventId::from_uuid(
+                        id_str.parse().unwrap_or_default(),
+                    ),
+                    order_id: OrderId::from_uuid(oid_str.parse().unwrap_or_default()),
+                    status: match status_str.as_str() {
+                        "Created" => openwok_core::order::OrderStatus::Created,
+                        "Confirmed" => openwok_core::order::OrderStatus::Confirmed,
+                        "Preparing" => openwok_core::order::OrderStatus::Preparing,
+                        "ReadyForPickup" => openwok_core::order::OrderStatus::ReadyForPickup,
+                        "InDelivery" => openwok_core::order::OrderStatus::InDelivery,
+                        "Delivered" => openwok_core::order::OrderStatus::Delivered,
+                        "Cancelled" => openwok_core::order::OrderStatus::Cancelled,
+                        _ => openwok_core::order::OrderStatus::Created,
+                    },
+                    actor_id: actor_id_str
+                        .map(|s| UserId::from_uuid(s.parse().unwrap_or_default())),
+                    note,
+                    created_at: created_at_str.parse().unwrap_or_default(),
+                })
+            })
+            .map_err(|e| RepoError::Internal(e.to_string()))?;
+
+        let mut events = Vec::new();
+        for e in events_iter.flatten() {
+            events.push(e);
+        }
+        Ok(events)
+    }
 
     async fn list_users(&self) -> Result<Vec<User>, RepoError> {
         let conn = self.conn.lock().await;
@@ -1504,11 +1674,15 @@ mod tests {
             menu: vec![CreateMenuItemRequest {
                 name: "Pad Thai".into(),
                 price: Money::from("12.99"),
+                available: true,
             }],
             owner_id: None,
             description: None,
             address: None,
             phone: None,
+            hours: None,
+            support_contact: None,
+            payout_basis: None,
         };
         let restaurant = repo.create_restaurant(req).await.unwrap();
         assert_eq!(restaurant.name, "Test Wok");
@@ -1879,6 +2053,9 @@ mod tests {
             description: Some("Great food".into()),
             address: Some("123 Main St".into()),
             phone: Some("555-1234".into()),
+            hours: None,
+            support_contact: None,
+            payout_basis: None,
         };
         let r = repo.create_restaurant(req).await.unwrap();
         assert_eq!(r.owner_id, Some(user.id));
@@ -1899,6 +2076,9 @@ mod tests {
                 description: None,
                 address: None,
                 phone: None,
+                hours: None,
+                support_contact: None,
+                payout_basis: None,
             })
             .await
             .unwrap();
@@ -1911,6 +2091,9 @@ mod tests {
                     description: Some("Desc".into()),
                     address: None,
                     phone: None,
+                    hours: None,
+                    support_contact: None,
+                    payout_basis: None,
                 },
             )
             .await
@@ -1931,6 +2114,9 @@ mod tests {
                 description: None,
                 address: None,
                 phone: None,
+                hours: None,
+                support_contact: None,
+                payout_basis: None,
             })
             .await
             .unwrap();
@@ -1966,6 +2152,9 @@ mod tests {
                 description: None,
                 address: None,
                 phone: None,
+                hours: None,
+                support_contact: None,
+                payout_basis: None,
             })
             .await
             .unwrap();
@@ -1980,6 +2169,9 @@ mod tests {
             description: None,
             address: None,
             phone: None,
+            hours: None,
+            support_contact: None,
+            payout_basis: None,
         })
         .await
         .unwrap();
@@ -2000,6 +2192,9 @@ mod tests {
                 description: None,
                 address: None,
                 phone: None,
+                hours: None,
+                support_contact: None,
+                payout_basis: None,
             })
             .await
             .unwrap();
@@ -2011,6 +2206,7 @@ mod tests {
                 CreateMenuItemRequest {
                     name: "Pad Thai".into(),
                     price: Money::from("12.99"),
+                    available: true,
                 },
             )
             .await
@@ -2025,6 +2221,7 @@ mod tests {
                 openwok_core::types::UpdateMenuItemRequest {
                     name: Some("Pad See Ew".into()),
                     price: Some(Money::from("13.99")),
+                    available: None,
                 },
             )
             .await
@@ -2070,6 +2267,7 @@ mod tests {
                 CreateMenuItemRequest {
                     name: "Ghost Item".into(),
                     price: Money::from("10.00"),
+                    available: true,
                 },
             )
             .await;

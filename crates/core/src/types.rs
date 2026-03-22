@@ -47,6 +47,7 @@ id_newtype!(MenuItemId);
 id_newtype!(UserId);
 id_newtype!(PaymentId);
 id_newtype!(DisputeId);
+id_newtype!(OrderEventId);
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct MenuItem {
@@ -54,6 +55,7 @@ pub struct MenuItem {
     pub name: String,
     pub price: Money,
     pub restaurant_id: RestaurantId,
+    pub available: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -67,6 +69,9 @@ pub struct Restaurant {
     pub description: Option<String>,
     pub address: Option<String>,
     pub phone: Option<String>,
+    pub hours: Option<String>,
+    pub support_contact: Option<String>,
+    pub payout_basis: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -224,6 +229,16 @@ impl std::str::FromStr for DisputeStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct OrderEvent {
+    pub id: OrderEventId,
+    pub order_id: OrderId,
+    pub status: crate::order::OrderStatus,
+    pub actor_id: Option<UserId>,
+    pub note: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Dispute {
     pub id: DisputeId,
     pub order_id: OrderId,
@@ -269,12 +284,16 @@ pub struct UpdateRestaurantRequest {
     pub description: Option<String>,
     pub address: Option<String>,
     pub phone: Option<String>,
+    pub hours: Option<String>,
+    pub support_contact: Option<String>,
+    pub payout_basis: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct UpdateMenuItemRequest {
     pub name: Option<String>,
     pub price: Option<Money>,
+    pub available: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
@@ -315,12 +334,16 @@ mod tests {
                 name: "Pad Thai".into(),
                 price: Money::from("12.99"),
                 restaurant_id: RestaurantId::new(),
+                available: true,
             }],
             active: true,
             owner_id: None,
             description: None,
             address: None,
             phone: None,
+            hours: None,
+            support_contact: None,
+            payout_basis: None,
         };
         let json = serde_json::to_string(&r).unwrap();
         let back: Restaurant = serde_json::from_str(&json).unwrap();

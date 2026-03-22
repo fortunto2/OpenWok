@@ -14,6 +14,8 @@ pub async fn get<R: Repository>(
 ) -> Result<Json<AdminMetrics>, (StatusCode, String)> {
     crate::admin::get_active_user(repo.as_ref(), &auth).await?;
     Ok(Json(repo.get_metrics().await.unwrap_or(AdminMetrics {
+        cancel_count: 0,
+        refund_count: 0,
         order_count: 0,
         orders_by_status: Default::default(),
         on_time_delivery_rate: 0.0,

@@ -33,12 +33,16 @@ pub struct CreateRestaurantRequest {
     pub description: Option<String>,
     pub address: Option<String>,
     pub phone: Option<String>,
+    pub hours: Option<String>,
+    pub support_contact: Option<String>,
+    pub payout_basis: Option<String>,
 }
 
 #[derive(Debug, Clone)]
 pub struct CreateMenuItemRequest {
     pub name: String,
     pub price: Money,
+    pub available: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -86,6 +90,8 @@ pub struct AdminMetrics {
     pub orders_by_status: HashMap<String, i64>,
     pub on_time_delivery_rate: f64,
     pub avg_eta_error_minutes: f64,
+    pub cancel_count: i64,
+    pub refund_count: i64,
     pub revenue_breakdown: RevenueBreakdown,
     pub courier_utilization: CourierUtilization,
     pub orders_by_zone: HashMap<String, i64>,
@@ -127,6 +133,10 @@ pub trait Repository: Send + Sync + 'static {
     // Orders
     async fn list_orders(&self) -> Result<Vec<Order>, RepoError>;
     async fn get_order(&self, id: OrderId) -> Result<Order, RepoError>;
+    async fn list_order_events(
+        &self,
+        id: OrderId,
+    ) -> Result<Vec<crate::types::OrderEvent>, RepoError>;
     async fn create_order(&self, req: CreateOrderRequest) -> Result<Order, RepoError>;
     async fn update_order_status(
         &self,

@@ -382,6 +382,8 @@ impl Repository for TestRepo {
             orders_by_status: std::collections::HashMap::new(),
             on_time_delivery_rate: 0.0,
             avg_eta_error_minutes: 0.0,
+            cancel_count: 0,
+            refund_count: 0,
             revenue_breakdown: RevenueBreakdown {
                 total_food_revenue: "0.00".into(),
                 total_delivery_fees: "0.00".into(),
@@ -395,6 +397,13 @@ impl Repository for TestRepo {
             },
             orders_by_zone: std::collections::HashMap::new(),
         })
+    }
+
+    async fn list_order_events(
+        &self,
+        _id: OrderId,
+    ) -> Result<Vec<crate::types::OrderEvent>, RepoError> {
+        Ok(vec![])
     }
 
     async fn list_users(&self) -> Result<Vec<User>, RepoError> {

@@ -183,3 +183,4 @@ programs/
 - Restaurant savings vs DoorDash/UberEats > 10%
 - Dispute rate < 2%
 - Unit net profit: break-even or better at pilot fee level
+\n### Pilot Operational Assumptions\n- **Payments/Refunds:** OpenWok acts as Merchant of Record. Refunds are issued manually via Stripe dashboard, tracked locally via Disputes.\n- **Dispute Handling:** Disputes are created by operators for exceptions and resolved manually.\n- **SLA:** 15-20 min prep time.\n- **Hours/Zones:** Fixed zones, managed operating hours.\n- **Menu Ownership:** OpenWok assists with menu data entry initially, but owners can toggle availability (stop-list).

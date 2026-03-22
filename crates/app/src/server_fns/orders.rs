@@ -111,3 +111,25 @@ pub async fn transition_order(id: String, status: String) -> ServerFnResult<Orde
         .order;
     Ok(order)
 }
+
+#[server]
+pub async fn get_order_events(id: String) -> ServerFnResult<Vec<openwok_core::types::OrderEvent>> {
+    use std::sync::Arc;
+
+    use axum::Extension;
+    use dioxus::fullstack::FullstackContext;
+    use openwok_core::repo::Repository;
+    use openwok_core::types::OrderId;
+
+    use openwok_api::SqliteRepo;
+
+    let Extension(repo) = FullstackContext::extract::<Extension<Arc<SqliteRepo>>, _>().await?;
+    let oid = OrderId::from_uuid(
+        uuid::Uuid::parse_str(&id).map_err(|e| ServerFnError::new(e.to_string()))?,
+    );
+    let events = repo
+        .list_order_events(oid)
+        .await
+        .map_err(|e| ServerFnError::new(e.to_string()))?;
+    Ok(events)
+}

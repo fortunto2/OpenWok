@@ -9,6 +9,9 @@ pub struct CreateRestaurantInput {
     pub description: Option<String>,
     pub address: Option<String>,
     pub phone: Option<String>,
+    pub hours: Option<String>,
+    pub support_contact: Option<String>,
+    pub payout_basis: Option<String>,
 }
 
 #[derive(serde::Deserialize, serde::Serialize, Clone, Debug, Default)]
@@ -17,6 +20,9 @@ pub struct UpdateRestaurantInput {
     pub description: Option<String>,
     pub address: Option<String>,
     pub phone: Option<String>,
+    pub hours: Option<String>,
+    pub support_contact: Option<String>,
+    pub payout_basis: Option<String>,
 }
 
 #[derive(serde::Deserialize, serde::Serialize, Clone, Debug, Default)]
@@ -24,6 +30,7 @@ pub struct UpdateRestaurantInput {
 pub struct UpdateMenuItemInput {
     pub name: Option<String>,
     pub price: Option<String>,
+    pub available: Option<bool>,
 }
 
 #[server]
@@ -72,6 +79,9 @@ pub async fn create_restaurant(
             description: input.description,
             address: input.address,
             phone: input.phone,
+            hours: input.hours,
+            support_contact: input.support_contact,
+            payout_basis: input.payout_basis,
         })
         .await
         .map_err(|e| ServerFnError::new(e.to_string()))?;
@@ -104,6 +114,9 @@ pub async fn update_restaurant(
             description: input.description,
             address: input.address,
             phone: input.phone,
+            hours: input.hours,
+            support_contact: input.support_contact,
+            payout_basis: input.payout_basis,
         },
     )
     .await
@@ -144,6 +157,7 @@ pub async fn add_menu_item(
         CreateMenuItemRequest {
             name,
             price: Money::from(price.as_str()),
+            available: true,
         },
     )
     .await
@@ -172,6 +186,7 @@ pub async fn update_menu_item(
         UpdateMenuItemRequest {
             name: input.name,
             price: input.price.map(|price| Money::from(price.as_str())),
+            available: input.available,
         },
     )
     .await

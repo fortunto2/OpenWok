@@ -71,6 +71,9 @@ pub fn OnboardRestaurant() -> Element {
     let mut address = use_signal(String::new);
     let mut phone = use_signal(String::new);
     let mut zone_id = use_signal(String::new);
+    let mut hours = use_signal(String::new);
+    let mut support_contact = use_signal(String::new);
+    let mut payout_basis = use_signal(String::new);
     let mut error = use_signal(|| None::<String>);
     let mut submitting = use_signal(|| false);
 
@@ -88,6 +91,9 @@ pub fn OnboardRestaurant() -> Element {
                         description: optional_string(description.read().clone()),
                         address: optional_string(address.read().clone()),
                         phone: optional_string(phone.read().clone()),
+                        hours: optional_string(hours.read().clone()),
+                        support_contact: optional_string(support_contact.read().clone()),
+                        payout_basis: optional_string(payout_basis.read().clone()),
                     };
                     let nav = nav;
                     submitting.set(true);
@@ -131,6 +137,20 @@ pub fn OnboardRestaurant() -> Element {
                     label { "Phone" }
                     input { r#type: "tel", value: "{phone}", oninput: move |event| phone.set(event.value()) }
                 }
+
+                div { class: "form-group",
+                    label { "Operating Hours" }
+                    input { r#type: "text", value: "{hours}", placeholder: "e.g. 9am - 9pm", oninput: move |event| hours.set(event.value()) }
+                }
+                div { class: "form-group",
+                    label { "Support Contact" }
+                    input { r#type: "text", value: "{support_contact}", placeholder: "Email or phone for operator escalations", oninput: move |event| support_contact.set(event.value()) }
+                }
+                div { class: "form-group",
+                    label { "Payout Basis" }
+                    input { r#type: "text", value: "{payout_basis}", placeholder: "e.g. Stripe Custom Connect, weekly", oninput: move |event| payout_basis.set(event.value()) }
+                }
+
                 if let Some(err) = &*error.read() {
                     p { class: "error", "{err}" }
                 }
@@ -180,6 +200,10 @@ pub fn RestaurantSettings(id: String) -> Element {
     let mut description = use_signal(String::new);
     let mut address = use_signal(String::new);
     let mut phone = use_signal(String::new);
+    let hours = use_signal(String::new);
+
+    let support_contact = use_signal(String::new);
+    let payout_basis = use_signal(String::new);
     let mut initialized = use_signal(|| false);
     let mut saving = use_signal(|| false);
     let mut save_msg = use_signal(|| None::<String>);
@@ -258,6 +282,9 @@ pub fn RestaurantSettings(id: String) -> Element {
                                             description: optional_string(description.read().clone()),
                                             address: optional_string(address.read().clone()),
                                             phone: optional_string(phone.read().clone()),
+                                            hours: optional_string(hours.read().clone()),
+                                            support_contact: optional_string(support_contact.read().clone()),
+                                            payout_basis: optional_string(payout_basis.read().clone()),
                                         };
                                         saving.set(true);
                                         save_msg.set(None);
@@ -312,15 +339,39 @@ pub fn RestaurantSettings(id: String) -> Element {
                                         let item_id = item.id.to_string();
                                         let item_name = item.name.clone();
                                         let item_price = item.price.to_string();
+                                        let item_available = item.available;
+                                        let toggle_id = item_id.clone();
+                                        let delete_id = item_id.clone();
                                         rsx! {
                                             div { class: "menu-item-row", key: "{item_id}",
                                                 span { class: "item-name", "{item_name}" }
                                                 span { class: "item-price", "{item_price}" }
+
+                                                button {
+                                                    class: if item_available { "btn-small btn-secondary" } else { "btn-small btn-primary" },
+                                                    onclick: move |_| {
+                                                        let token = user_state.read().jwt.clone();
+                                                        let item_id = toggle_id.clone();
+                                                        spawn(async move {
+                                                            if let Some(token) = token {
+                                                                let input = crate::server_fns::owner::UpdateMenuItemInput {
+                                                                    name: None,
+                                                                    price: None,
+                                                                    available: Some(!item_available),
+                                                                };
+                                                                let _ = crate::server_fns::owner::update_menu_item(token, item_id, input).await;
+                                                                refresh += 1;
+                                                            }
+                                                        });
+                                                    },
+                                                    if item_available { "Stop List" } else { "Make Available" }
+                                                }
+
                                                 button {
                                                     class: "btn-small btn-danger",
                                                     onclick: move |_| {
                                                         let token = user_state.read().jwt.clone();
-                                                        let item_id = item_id.clone();
+                                                        let item_id = delete_id.clone();
                                                         spawn(async move {
                                                             if let Some(token) = token {
                                                                 let _ = crate::server_fns::owner::delete_menu_item(token, item_id).await;
