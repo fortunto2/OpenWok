@@ -3,7 +3,7 @@
 **Track ID:** pilot-ops-mvp_20260322
 **Spec:** [spec.md](./spec.md)
 **Created:** 2026-03-22
-**Status:** [ ] Not Started
+**Status:** [-] Parked 2026-12-18 on Rustam's word: demo offline since Dec 2026 (container panics at start, Supabase project wqgwcubzvrmbrbkffmai deleted). Revive: new Supabase project, secret SUPABASE_ANON_KEY, make deploy
 
 ## Overview
 

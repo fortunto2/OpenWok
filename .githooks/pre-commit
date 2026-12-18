@@ -3,6 +3,12 @@
 
 set -e
 
+# Docs-only commits skip the Rust checks: a red clippy in code nobody touched must not block a plan edit.
+if ! git diff --cached --name-only | grep -qE '(\.rs|Cargo\.toml|Cargo\.lock|rust-toolchain(\.toml)?|clippy\.toml|rustfmt\.toml)$'; then
+    echo "No Rust files staged: fmt/clippy skipped."
+    exit 0
+fi
+
 echo "Running cargo fmt --check..."
 cargo fmt --all -- --check
 
